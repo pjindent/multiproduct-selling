@@ -24,7 +24,7 @@
     const flat = tokens.join(' | ');
     const idm = flat.match(/(Buy It Now|Auction)[^|]*?·\s*(\d{12})/);
     const pm = flat.match(PRICE);
-    const ad = flat.match(/Your ad rate:\s*([\d.]+)%/i);
+    const ad = flat.match(/(?:Your|Dynamic) ad rate:\s*([\d.]+)%/i);
     const promo = flat.match(/General:\s*(\w+)/i);
     return {
       item_id: idm ? idm[2] : '', format: idm ? idm[1] : '', price: pm ? pm[1].replace(/,/g, '') : '',
@@ -92,10 +92,22 @@
     for (let y = 0; y < h; y += 800) { window.scrollTo(0, y); await sleep(100); }
     await sleep(500); window.scrollTo(0, 0);
   }
+  // Seller Hub's Next arrow is labelled things like "Go to next page" or "Next page", or has class pagination__next.
   function nextControl() {
     const els = [...document.querySelectorAll('a, button')];
-    const ok = el => !el.disabled && el.getAttribute('aria-disabled') !== 'true';
-    return els.find(el => ok(el) && /next page|^next$/i.test(el.getAttribute('aria-label') || (el.innerText || '').trim())) || null;
+    const ok = el => !el.disabled && el.getAttribute('aria-disabled') !== 'true' && !/disabled/.test(el.className || '');
+    const label = el => (el.getAttribute('aria-label') || el.getAttribute('title') || (el.innerText || '').trim());
+    return els.find(el => ok(el) && /pagination__next|next-page/i.test(el.className || '')) ||
+           els.find(el => ok(el) && /\bnext\b/i.test(label(el)) && !/offer|step/i.test(label(el))) || null;
+  }
+  // "Results: 1-200 of 330" -> { to: 200, of: 330 }
+  function resultsRange() {
+    const m = (document.body.innerText || '').match(/Results:\s*([\d,]+)\s*[-\u2013]\s*([\d,]+)\s*of\s*([\d,]+)/i);
+    return m ? { from: +m[1].replace(/,/g, ''), to: +m[2].replace(/,/g, ''), of: +m[3].replace(/,/g, '') } : null;
+  }
+  // Fallback when there is no Next control: Seller Hub pages with ?offset=&limit=.
+  function goToOffset(offset, limit) {
+    const u = new URL(location.href); u.searchParams.set('offset', offset); u.searchParams.set('limit', limit); location.href = u.href;
   }
   const idsNow = () => [...document.querySelectorAll('a[href*="/itm/"]')].map(idOf).filter(Boolean).sort().join(',');
 
@@ -116,15 +128,18 @@
         await setState(auto.status + ' page ' + auto.page + ': ' + auto.seen.length + ' items so far...');
         const { cancel_ou } = await get('cancel_ou');
         if (cancel_ou && cancel_ou > (auto.started || 0)) { auto.on = false; await set({ ebay_auto: auto }); await setState('Stopped. ' + auto.seen.length + ' items saved.'); running = false; return; }
-        const nx = nextControl();
-        if (!ids.length || !fresh.length || !nx || auto.page >= 50) break;
+        const rr = resultsRange();
+        if (!ids.length || !fresh.length || auto.page >= 50 || (rr && rr.to >= rr.of)) break;
         auto.page++; await set({ ebay_auto: auto });
+        await setState(auto.status + ': ' + auto.seen.length + (rr ? ' of ' + rr.of : '') + ' items so far. Moving to page ' + auto.page + '...');
         const before = idsNow();
         await sleep(1500 + Math.random() * 1500);
+        const nx = nextControl();
+        if (!nx) { running = false; goToOffset(rr ? rr.to : auto.seen.length, rr ? rr.to - rr.from + 1 : 200); return; }
         nx.click();                                   // may reload the page; step() then resumes from storage
         let changed = false;
         for (let i = 0; i < 30 && !changed; i++) { await sleep(500); changed = idsNow() !== before; }
-        if (!changed) break;
+        if (!changed) { running = false; goToOffset(rr ? rr.to : auto.seen.length, rr ? rr.to - rr.from + 1 : 200); return; }
       }
       auto.log = auto.log || []; auto.log.push(auto.status + ' ' + auto.seen.length);
       if (auto.queue && auto.queue.length) {
@@ -148,7 +163,7 @@
     const items = Object.values(collect(null));
     return 'URL: ' + location.pathname + location.search + '\nitem links: ' + links.length + '\nparsed: ' + items.length +
       '\nheader map: ' + JSON.stringify(headerMap(row ? row.closest('table') : null)) +
-      '\nnext control: ' + (nextControl() ? nextControl().outerHTML.slice(0, 200) : 'none') +
+      '\nresults: ' + JSON.stringify(resultsRange()) + '\nnext control: ' + (nextControl() ? nextControl().outerHTML.slice(0, 200) : 'none') +
       '\nfirst parsed: ' + JSON.stringify(items[0] || {}).slice(0, 500) +
       '\n\nrow text: ' + (row ? (row.innerText || '').replace(/\n/g, ' | ').slice(0, 300) : '');
   }
