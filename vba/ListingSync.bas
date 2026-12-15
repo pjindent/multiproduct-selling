@@ -12,7 +12,12 @@ Attribute VB_Name = "ListingSync"
 ' yellow cells before deleting. Green = strong match, yellow = possible match.
 Option Explicit
 
-' ---- Settings: folder name -> sheet name. Change the sheet names here if yours differ. ----
+' ---- Settings ----
+Private Const CSV_NAME As String = "listing.csv"
+Private Const STRONG_MATCH As Double = 0.75   ' green
+Private Const WEAK_MATCH As Double = 0.55     ' yellow; below this no link is shown
+
+' Folder name -> sheet name. Change the sheet names here if yours differ. ----
 Private Function PlatformList() As Variant
     PlatformList = Array( _
         Array("mercari", "Mercari"), _
@@ -22,9 +27,6 @@ Private Function PlatformList() As Variant
         Array("poshmark", "Poshmark"), _
         Array("depop", "Depop"))
 End Function
-Private Const CSV_NAME As String = "listing.csv"
-Private Const STRONG_MATCH As Double = 0.75   ' green
-Private Const WEAK_MATCH As Double = 0.55     ' yellow; below this no link is shown
 
 ' Header names accepted for each field, in the CSV and in the sheets (lower case).
 Private Function Aliases(field As String) As Variant
@@ -96,7 +98,9 @@ Private Function ImportPlatform(csvPath As String, sheetName As String, platKey 
         k = Trim(CStr(ws.Cells(r, cId).Value)): If k <> "" Then byId(LCase(k)) = r
         k = UrlKey(CStr(ws.Cells(r, cUrl).Value)): If k <> "" Then byUrl(k) = r
         k = NormTitle(CStr(ws.Cells(r, cTitle).Value))
-        If k <> "" Then If byTitle.Exists(k) Then byTitle(k) = -1 Else byTitle(k) = r   ' -1 = not unique
+        If k <> "" Then
+            If byTitle.Exists(k) Then byTitle(k) = -1 Else byTitle(k) = r   ' -1 = not unique
+        End If
     Next r
 
     ' CSV column positions
@@ -114,15 +118,23 @@ Private Function ImportPlatform(csvPath As String, sheetName As String, platKey 
         id = Fld(rec, xId): title = Fld(rec, xTitle): url = Fld(rec, xUrl)
         status = LCase(Fld(rec, xStatus)): price = Fld(rec, xPrice)
         If title = "" And id = "" Then GoTo NextRec
-        If xPlat > 0 Then If LCase(Fld(rec, xPlat)) <> LCase(platKey) And Fld(rec, xPlat) <> "" Then GoTo NextRec
+        If xPlat > 0 Then
+            If LCase(Fld(rec, xPlat)) <> LCase(platKey) And Fld(rec, xPlat) <> "" Then GoTo NextRec
+        End If
         If status Like "*sold*" Then status = "sold"
 
         r = 0
-        If id <> "" Then If byId.Exists(LCase(id)) Then r = byId(LCase(id))
-        If r = 0 And UrlKey(url) <> "" Then If byUrl.Exists(UrlKey(url)) Then r = byUrl(UrlKey(url))
+        If id <> "" Then
+            If byId.Exists(LCase(id)) Then r = byId(LCase(id))
+        End If
+        If r = 0 And UrlKey(url) <> "" Then
+            If byUrl.Exists(UrlKey(url)) Then r = byUrl(UrlKey(url))
+        End If
         If r = 0 Then
             k = NormTitle(title)
-            If byTitle.Exists(k) Then If byTitle(k) > 0 Then r = byTitle(k)
+            If byTitle.Exists(k) Then
+                If byTitle(k) > 0 Then r = byTitle(k)
+            End If
         End If
 
         If r = 0 Then
@@ -303,7 +315,7 @@ Private Function StockCode(t As String) As String
     j = InStr(i, t, ")"): If j = 0 Then j = InStr(i, t, "]")
     If j = 0 Then Exit Function
     Dim inner As String: inner = Trim(Mid(t, i + 1, j - i - 1))
-    If inner <> "" And IsNumeric(inner) Then
+    If inner <> "" And Len(inner) <= 6 And IsNumeric(inner) Then
         If CLng(inner) > 0 Then StockCode = CStr(CLng(inner))   ' (000) means "no code"
     End If
 End Function
