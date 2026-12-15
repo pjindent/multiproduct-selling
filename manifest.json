@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Inventory Hub - Listings Exporter",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "description": "Reads your own listings on Mercari, OfferUp, Depop, Vinted and eBay from the page you are viewing and exports them to CSV. Read-only.",
   "permissions": [
     "storage",

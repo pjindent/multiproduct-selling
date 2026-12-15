@@ -34,3 +34,9 @@ If a scan finds nothing or misses fields, press **Debug sample** and send the te
 - `content-vinted.js` – Vinted reader
 - `content-ebay.js` – eBay Seller Hub reader
 - `popup.html`, `popup.js` – the popup buttons and CSV export
+
+## Daily sync macro (Excel)
+`vba/ListingSync.bas` is a VBA module for the master workbook. Import it (Alt+F11, File > Import File), save as .xlsm,
+and run `SyncListings`. It reads `<workbook folder>\<platform>\listing.csv` for mercari, offerup, vinted, ebay, poshmark
+and depop, adds new listings, updates status, and for every newly sold item builds a `Sold yyyy-mm-dd` sheet with links
+to the same item on the other platforms (matched by title, stock code, style number and size; green = strong, yellow = check).

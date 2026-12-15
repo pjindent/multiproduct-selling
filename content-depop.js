@@ -10,7 +10,8 @@
   const BADGE = /^(Boosted|Sold|Reserved|Draft|Hidden)$/i;
   let running = false;
 
-  const slugOf = a => { const m = (a.href || '').match(/\/products\/([^/?#]+)/); return m ? m[1] : null; };
+  // Only real product pages: their slug has a dash ("shotech-sanrio-bag"). Skips links like /products/create (Sell now).
+  const slugOf = a => { const m = (a.href || '').match(/\/products\/([^/?#]+)/); return m && m[1].includes('-') && !/^(create|new|edit)$/i.test(m[1]) ? m[1] : null; };
   // "shotech-sanrio-hello-kitty-bag-1a2b" -> "sanrio hello kitty bag"
   function titleFromSlug(slug) {
     const user = (location.pathname.split('/').filter(Boolean)[0] || '').toLowerCase();
