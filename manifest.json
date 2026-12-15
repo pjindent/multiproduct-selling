@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Inventory Hub - Listings Exporter",
-  "version": "0.5.0",
-  "description": "Reads your own listings on Mercari, OfferUp, Depop and Vinted from the page you are viewing and exports them to CSV. Read-only.",
+  "version": "0.6.0",
+  "description": "Reads your own listings on Mercari, OfferUp, Depop, Vinted and eBay from the page you are viewing and exports them to CSV. Read-only.",
   "permissions": [
     "storage",
     "activeTab"
@@ -13,7 +13,8 @@
     "https://www.offerup.com/*",
     "https://www.depop.com/*",
     "https://depop.com/*",
-    "https://www.vinted.com/*"
+    "https://www.vinted.com/*",
+    "https://www.ebay.com/*"
   ],
   "action": {
     "default_popup": "popup.html"
@@ -51,6 +52,14 @@
       ],
       "js": [
         "content-vinted.js"
+      ]
+    },
+    {
+      "matches": [
+        "https://www.ebay.com/sh/*"
+      ],
+      "js": [
+        "content-ebay.js"
       ]
     }
   ]
