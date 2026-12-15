@@ -11,8 +11,8 @@ function refresh() {
 }
 async function send(msg) {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (!tab || !/^https:\/\/(www\.)?(mercari|offerup|depop)\.com\//.test(tab.url || '')) {
-    $('msg').textContent = 'Switch to your Mercari, OfferUp or Depop tab first.'; return null;
+  if (!tab || !/^https:\/\/(www\.)?(mercari|offerup|depop|vinted)\.com\//.test(tab.url || '')) {
+    $('msg').textContent = 'Switch to your Mercari, OfferUp, Depop or Vinted tab first.'; return null;
   }
   try { return await chrome.tabs.sendMessage(tab.id, msg); }
   catch (e) { $('msg').textContent = 'Could not reach the page. Refresh the tab and try again.'; return null; }
@@ -34,7 +34,7 @@ $('csv').onclick = () => {
   chrome.storage.local.get('items', d => {
     const items = Object.values(d.items || {});
     if (!items.length) { $('msg').textContent = 'Nothing to download yet.'; return; }
-    const cols = ['platform', 'item_id', 'title', 'price', 'original_price', 'status', 'brand', 'size', 'boosted', 'likes', 'clicks', 'views', 'sold_date', 'last_activity', 'category', 'posted', 'days_listed', 'conversations', 'url', 'image_url', 'details', 'scraped_at'];
+    const cols = ['platform', 'item_id', 'title', 'price', 'original_price', 'status', 'brand', 'size', 'condition', 'boosted', 'likes', 'clicks', 'views', 'sold_date', 'last_activity', 'category', 'posted', 'days_listed', 'conversations', 'url', 'image_url', 'details', 'scraped_at'];
     const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
     const csv = [cols.join(',')].concat(items.map(i => cols.map(c => q(i[c])).join(','))).join('\r\n');
     const a = document.createElement('a');

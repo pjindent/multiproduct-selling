@@ -1,6 +1,6 @@
 # Inventory Hub - Listings Exporter
 
-A Chrome extension that reads **your own** listings on Mercari, OfferUp and Depop and exports them to one CSV.
+A Chrome extension that reads **your own** listings on Mercari, OfferUp, Depop and Vinted and exports them to one CSV.
 It is read-only: it only scrolls, clicks page/tab controls and reads text. It never edits, lists, boosts or deletes.
 
 `listings-inventory.xlsx` is the master workbook (Summary tab + one tab per platform).
@@ -19,6 +19,7 @@ After changing files, click the reload icon on the extension card, then refresh 
 | Mercari | Your listings (`mercari.com/mypage/listings/active/`) | **Scan everything**: Active, Inactive, Sold, In progress, all pages |
 | OfferUp | My items (`offerup.com/accounts/selling` / My items) | **Scan everything**: Active, Sold, Archived tabs |
 | Depop | Your shop (`depop.com/<your-username>/`) | **Scan everything**: scrolls Selling, and Sold if the tab exists |
+| Vinted | Your profile (`vinted.com/member/<your-id>`) | **Scan everything**: Active, Drafts and Sold filters |
 
 Then **Download CSV**. Items from all platforms collect in one list until you press **Clear saved**.
 
@@ -29,4 +30,5 @@ If a scan finds nothing or misses fields, press **Debug sample** and send the te
 - `content.js` – Mercari reader
 - `content-offerup.js` – OfferUp reader
 - `content-depop.js` – Depop reader
+- `content-vinted.js` – Vinted reader
 - `popup.html`, `popup.js` – the popup buttons and CSV export
