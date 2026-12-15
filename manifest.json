@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Inventory Hub - Listings Exporter",
+  "version": "0.3.0",
+  "description": "Reads your own listings from the page you are viewing and exports them to CSV. Mercari first.",
+  "permissions": ["storage", "activeTab"],
+  "host_permissions": ["https://www.mercari.com/*"],
+  "action": { "default_popup": "popup.html" },
+  "content_scripts": [
+    { "matches": ["https://www.mercari.com/*"], "js": ["content.js"] }
+  ]
+}
