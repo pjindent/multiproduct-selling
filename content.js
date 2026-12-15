@@ -16,6 +16,25 @@
     if (p.includes('/active')) return 'active';
     return 'unknown';
   }
+  // "1.5K" -> 1500, "N/A" or "-" -> ''
+  const num = t => {
+    const m = String(t || '').trim().match(/^([\d,.]+)\s*([KkMm]?)$/);
+    if (!m) return '';
+    const n = parseFloat(m[1].replace(/,/g, '')) * ({ k: 1e3, m: 1e6 }[m[2].toLowerCase()] || 1);
+    return String(Math.round(n));
+  };
+  // Row text looks like: [SOLD | note |] title | $117.00 | likes | clicks | views | date-or-dash | buttons.
+  // The listing price is the first "$" token AFTER the title, so a "$398" inside the title is ignored.
+  function parseRow(tokens, title) {
+    let ti = title ? tokens.findIndex(t => t === title) : -1;
+    if (ti < 0 && title) ti = tokens.findIndex(t => t.startsWith(title.slice(0, 20)));
+    let pi = -1;
+    for (let i = ti + 1; i < tokens.length; i++) if (/^\$\s?[\d,]*(\.\d{1,2})?$/.test(tokens[i])) { pi = i; break; }
+    if (pi < 0) return { price: '', likes: '', clicks: '', views: '', date: '' };
+    const price = tokens[pi].replace(/[$,\s]/g, '');
+    const [likes, clicks, views, date] = tokens.slice(pi + 1, pi + 5);
+    return { price, likes: num(likes), clicks: num(clicks), views: num(views), date: date && date !== '-' ? date : '' };
+  }
   const idOf = a => { const m = (a.href || '').match(/\/item\/(m\d+)/); return m ? m[1] : null; };
   function distinctIds(el) {
     const s = new Set();
@@ -45,17 +64,16 @@
       let title = links.map(a => (a.innerText || '').trim()).sort((x, y) => y.length - x.length)[0] || '';
       const img = row.querySelector('img');
       if (!title && img) title = img.alt || '';
-      let price = '';
-      for (const inp of row.querySelectorAll('input')) {
-        if (inp.type === 'checkbox') continue;
-        if (/^[\d,]+(\.\d+)?$/.test((inp.value || '').trim())) { price = inp.value.replace(/,/g, ''); break; }
+      const f = parseRow(tokens, title);
+      if (!f.price) {
+        for (const inp of row.querySelectorAll('input')) {
+          if (inp.type === 'checkbox') continue;
+          if (/^[\d,]+(\.\d+)?$/.test((inp.value || '').trim())) { f.price = inp.value.replace(/,/g, ''); break; }
+        }
       }
-      if (!price) { const pm = (row.innerText || '').match(/\$\s?([\d,]+(?:\.\d{1,2})?)/); if (pm) price = pm[1].replace(/,/g, ''); }
-      let likes = '', clicks = '', views = '';
-      const pi = tokens.findIndex(t => /^promote$/i.test(t));
-      if (pi >= 4) { likes = tokens[pi - 4]; clicks = tokens[pi - 3]; views = tokens[pi - 2]; }
       out[id] = {
-        platform: PLATFORM, item_id: id, title, price, status, likes, clicks, views,
+        platform: PLATFORM, item_id: id, title, price: f.price, status, likes: f.likes, clicks: f.clicks, views: f.views,
+        sold_date: /sold/.test(status) ? f.date : '', last_activity: /sold/.test(status) ? '' : f.date,
         url: 'https://www.mercari.com/us/item/' + id + '/',
         image_url: img ? (img.currentSrc || img.src) : '',
         details: tokens.join(' | ').slice(0, 300), scraped_at: new Date().toISOString()
@@ -89,6 +107,22 @@
     });
     return m;
   }
+  // Mercari's listing pages may page with a "Next" button instead of ?page= links. Find it if it exists.
+  function nextControl() {
+    const els = [...document.querySelectorAll('button, a, [role="button"]')];
+    const ok = el => !el.disabled && el.getAttribute('aria-disabled') !== 'true' && el.offsetParent !== null;
+    return els.find(el => ok(el) && /next/i.test(el.getAttribute('aria-label') || '')) ||
+           els.find(el => ok(el) && /^(next|next page|›|»|>)$/i.test((el.innerText || '').trim())) || null;
+  }
+  const idsNow = () => [...distinctIds(document)].sort().join(',');
+  // Click Next and wait for the list to change. Returns false if nothing changed.
+  async function clickNext() {
+    const btn = nextControl(); if (!btn) return false;
+    const before = idsNow();
+    btn.click();
+    for (let i = 0; i < 30; i++) { await sleep(500); if (idsNow() && idsNow() !== before) { await sleep(800); return true; } }
+    return false;
+  }
   function goToPage(n) { const u = new URL(location.href); u.searchParams.set('page', n); location.href = u.href; }
 
   async function step() {
@@ -108,12 +142,12 @@
       await merge(found);
       fresh.forEach(i => auto.seen.push(i));
       const page = curPage(), mp = maxPage(), label = auto.status || statusFromUrl();
-      const done = !ids.length || !fresh.length || (mp && page >= mp) || page >= 80;
+      const done = !ids.length || !fresh.length || (mp > 1 && page >= mp) || (auto.page || page) >= 80;
       if (done) {
         auto.log = auto.log || []; auto.log.push(label + ' ' + auto.seen.length);
         if (auto.queue && auto.queue.length) {
           const next = auto.queue.shift();
-          auto.path = next.path; auto.status = next.label; auto.seen = []; auto.started = true;
+          auto.path = next.path; auto.status = next.label; auto.seen = []; auto.started = true; auto.page = 0;
           await set({ auto });
           await setState({ msg: 'Done so far: ' + auto.log.join(', ') + '. Moving to ' + next.label + '...' });
           await sleep(2000);
@@ -123,10 +157,14 @@
         auto.on = false; await set({ auto });
         await setState({ msg: 'Finished: ' + auto.log.join(', ') + '. Download the CSV, or scan another tab.' });
       } else {
+        auto.page = (auto.page || page) + 1;
         await set({ auto });
-        await setState({ msg: label + ' page ' + page + (mp ? ' of ' + mp : '') + ': ' + auto.seen.length + ' items so far. Moving on...' });
+        await setState({ msg: label + ' page ' + (auto.page - 1) + (mp ? ' of ' + mp : '') + ': ' + auto.seen.length + ' items so far. Moving on...' });
         await sleep(2000 + Math.random() * 1500);
-        goToPage(page + 1);
+        if (mp > 1) { goToPage(page + 1); return; }   // the page has ?page= links: follow them
+        running = false;
+        if (await clickNext()) return step();          // in-page Next button: stay on this page load
+        goToPage(page + 1);                            // last resort: try ?page=N
         return;
       }
     } catch (e) { await setState({ msg: 'Scan error: ' + e.message }); }
@@ -147,7 +185,7 @@
     const row = first ? rowOf(first) : null;
     const items = Object.values(collect());
     return 'URL: ' + location.pathname + location.search + '\nitem links: ' + links.length + '\nparsed: ' + items.length +
-      '\nmax page: ' + maxPage() + '\nfirst parsed: ' + JSON.stringify(items[0] || {}).slice(0, 500) +
+      '\nmax page: ' + maxPage() + '\nnext control: ' + (nextControl() ? (nextControl().outerHTML || '').slice(0, 200) : 'none') + '\nfirst parsed: ' + JSON.stringify(items[0] || {}).slice(0, 500) +
       '\n\nrow text: ' + (row ? (row.innerText || '').replace(/\n/g, ' | ').slice(0, 300) : '') +
       '\n\nrow html: ' + (row ? row.outerHTML.slice(0, 1000) : '');
   }

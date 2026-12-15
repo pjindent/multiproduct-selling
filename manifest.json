@@ -1,12 +1,66 @@
 {
   "manifest_version": 3,
   "name": "Inventory Hub - Listings Exporter",
-  "version": "0.3.0",
-  "description": "Reads your own listings from the page you are viewing and exports them to CSV. Mercari first.",
-  "permissions": ["storage", "activeTab"],
-  "host_permissions": ["https://www.mercari.com/*"],
-  "action": { "default_popup": "popup.html" },
+  "version": "0.6.2",
+  "description": "Reads your own listings on Mercari, OfferUp, Depop, Vinted and eBay from the page you are viewing and exports them to CSV. Read-only.",
+  "permissions": [
+    "storage",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "https://www.mercari.com/*",
+    "https://offerup.com/*",
+    "https://www.offerup.com/*",
+    "https://www.depop.com/*",
+    "https://depop.com/*",
+    "https://www.vinted.com/*",
+    "https://www.ebay.com/*"
+  ],
+  "action": {
+    "default_popup": "popup.html"
+  },
   "content_scripts": [
-    { "matches": ["https://www.mercari.com/*"], "js": ["content.js"] }
+    {
+      "matches": [
+        "https://www.mercari.com/*"
+      ],
+      "js": [
+        "content.js"
+      ]
+    },
+    {
+      "matches": [
+        "https://offerup.com/*",
+        "https://www.offerup.com/*"
+      ],
+      "js": [
+        "content-offerup.js"
+      ]
+    },
+    {
+      "matches": [
+        "https://www.depop.com/*",
+        "https://depop.com/*"
+      ],
+      "js": [
+        "content-depop.js"
+      ]
+    },
+    {
+      "matches": [
+        "https://www.vinted.com/*"
+      ],
+      "js": [
+        "content-vinted.js"
+      ]
+    },
+    {
+      "matches": [
+        "https://www.ebay.com/sh/*"
+      ],
+      "js": [
+        "content-ebay.js"
+      ]
+    }
   ]
 }
