@@ -29,7 +29,7 @@ Private Function PlatformList() As Variant
 End Function
 
 ' Header names accepted for each field, in the CSV and in the sheets (lower case).
-Private Function Aliases(field As String) As Variant
+Private Function Aliases(ByVal field As String) As Variant
     Select Case field
         Case "id": Aliases = Array("item_id", "item id", "item number", "listing id")
         Case "title": Aliases = Array("title", "item title")
@@ -77,7 +77,7 @@ Failed:
 End Sub
 
 ' Imports one CSV into its sheet. Returns a short summary.
-Private Function ImportPlatform(csvPath As String, sheetName As String, platKey As String, soldList As Collection) As String
+Private Function ImportPlatform(ByVal csvPath As String, ByVal sheetName As String, ByVal platKey As String, ByVal soldList As Collection) As String
     Dim csvRows As Collection: Set csvRows = ReadCsv(csvPath)
     If csvRows.Count < 2 Then ImportPlatform = "CSV is empty": Exit Function
 
@@ -178,7 +178,7 @@ NextRec:
 End Function
 
 ' Builds (or adds to) today's "Sold yyyy-mm-dd" sheet. Returns its name.
-Private Function BuildSoldSheet(soldList As Collection, plats As Variant) As String
+Private Function BuildSoldSheet(ByVal soldList As Collection, ByVal plats As Variant) As String
     Dim nm As String: nm = "Sold " & Format(Date, "yyyy-mm-dd")
     Dim ws As Worksheet, isNew As Boolean
     On Error Resume Next: Set ws = ThisWorkbook.Worksheets(nm): On Error GoTo 0
@@ -235,7 +235,7 @@ Private Function BuildSoldSheet(soldList As Collection, plats As Variant) As Str
 End Function
 
 ' Best unsold listing on a sheet for a title. Returns row (0 = none), score, and the runner-up score.
-Private Function BestMatch(sheetName As String, title As String, ByRef score As Double, ByRef ws As Worksheet, ByRef runner As Double) As Long
+Private Function BestMatch(ByVal sheetName As String, ByVal title As String, ByRef score As Double, ByRef ws As Worksheet, ByRef runner As Double) As Long
     score = 0: runner = 0: BestMatch = 0: Set ws = Nothing
     On Error Resume Next: Set ws = ThisWorkbook.Worksheets(sheetName): On Error GoTo 0
     If ws Is Nothing Then Exit Function
@@ -258,14 +258,14 @@ End Function
 
 ' Similarity of two titles, 0..1: share of words in common (Dice), plus a boost when both
 ' carry the same stock code such as "(363)", and a penalty when both have codes that differ.
-Public Function TitleScore(a As String, b As String) As Double
+Public Function TitleScore(ByVal a As String, ByVal b As String) As Double
     TitleScore = PartsScore(WordSet(a), StockCode(a), SizeOf(a), ModelOf(a), _
                             WordSet(b), StockCode(b), SizeOf(b), ModelOf(b))
 End Function
 
 ' Same score from pre-computed parts (word set, stock code, size, style number), so big comparisons stay fast.
-Private Function PartsScore(wa As Object, ca As String, za As String, ma As String, _
-                            wb As Object, cb As String, zb As String, mb As String) As Double
+Private Function PartsScore(ByVal wa As Object, ByVal ca As String, ByVal za As String, ByVal ma As String, _
+                            ByVal wb As Object, ByVal cb As String, ByVal zb As String, ByVal mb As String) As Double
     If wa.Count = 0 Or wb.Count = 0 Then Exit Function
     Dim k As Variant, common As Long
     For Each k In wa.Keys
@@ -289,14 +289,14 @@ Private Function PartsScore(wa As Object, ca As String, za As String, ma As Stri
     PartsScore = s
 End Function
 
-Private Function FirstMatch(t As String, pattern As String) As String
+Private Function FirstMatch(ByVal t As String, ByVal pattern As String) As String
     Dim re As Object: Set re = CreateObject("VBScript.RegExp")
     re.Pattern = pattern: re.IgnoreCase = True: re.Global = False
     Dim m As Object: Set m = re.Execute(t)
     If m.Count > 0 Then FirstMatch = LCase(m(0).SubMatches(0))
 End Function
 
-Private Function SizeOf(t As String) As String
+Private Function SizeOf(ByVal t As String) As String
     Dim v As String
     v = FirstMatch(t, "\b(?:size|sz)\s*[-:]?\s*\$?(\d{1,2}(?:\.5)?|xxs|xs|s|m|l|xl|xxl|small|medium|large)\b")
     Select Case v
@@ -307,13 +307,13 @@ Private Function SizeOf(t As String) As String
     SizeOf = v
 End Function
 
-Private Function ModelOf(t As String) As String
+Private Function ModelOf(ByVal t As String) As String
     Dim re As Object: Set re = CreateObject("VBScript.RegExp")
     re.Pattern = "\$\s?[\d,.]+": re.Global = True
     ModelOf = FirstMatch(re.Replace(t, " "), "\b(\d{4,6})\b")   ' prices like $398 are removed first
 End Function
 
-Private Function StockCode(t As String) As String
+Private Function StockCode(ByVal t As String) As String
     Dim i As Long, j As Long
     i = InStr(t, "("): If i = 0 Then i = InStr(t, "[")
     If i = 0 Then Exit Function
@@ -325,7 +325,7 @@ Private Function StockCode(t As String) As String
     End If
 End Function
 
-Private Function WordSet(t As String) As Object
+Private Function WordSet(ByVal t As String) As Object
     Dim d As Object: Set d = CreateObject("Scripting.Dictionary")
     Dim s As String: s = " " & NormTitle(t) & " "
     Dim stops As Variant, w As Variant
@@ -343,7 +343,7 @@ Private Function WordSet(t As String) As Object
 End Function
 
 ' Lower case, letters and digits only, single spaces. Drops "$398"-style original prices.
-Private Function NormTitle(t As String) As String
+Private Function NormTitle(ByVal t As String) As String
     Dim s As String, i As Long, ch As String, out As String, skip As Boolean
     s = LCase(t)
     For i = 1 To Len(s)
@@ -360,7 +360,7 @@ Private Function NormTitle(t As String) As String
     NormTitle = Trim(out)
 End Function
 
-Private Function UrlKey(u As String) As String
+Private Function UrlKey(ByVal u As String) As String
     Dim s As String: s = LCase(Trim(u))
     If InStr(s, "?") > 0 Then s = Left(s, InStr(s, "?") - 1)
     Do While Right(s, 1) = "/": s = Left(s, Len(s) - 1): Loop
@@ -368,7 +368,7 @@ Private Function UrlKey(u As String) As String
     UrlKey = s
 End Function
 
-Private Function ToNum(v As String) As Variant
+Private Function ToNum(ByVal v As String) As Variant
     Dim s As String: s = Replace(Replace(Trim(v), "$", ""), ",", "")
     If s <> "" And IsNumeric(s) Then ToNum = Val(s) Else ToNum = v
 End Function
@@ -491,7 +491,7 @@ End Sub
 
 ' Reads a platform sheet's unsold rows once and pre-computes the matching parts.
 ' Returns Array(rowNumbers, titles, wordSets, codes, sizes, urls, prices, models), each 1-based; Empty if none.
-Private Function LoadSheetCache(sheetName As String) As Variant
+Private Function LoadSheetCache(ByVal sheetName As String) As Variant
     Dim ws As Worksheet
     On Error Resume Next: Set ws = ThisWorkbook.Worksheets(sheetName): On Error GoTo 0
     If ws Is Nothing Then Exit Function
@@ -525,7 +525,7 @@ Private Function LoadSheetCache(sheetName As String) As Variant
 End Function
 
 ' ---- Sheet helpers ----
-Private Function GetOrCreateSheet(nm As String, hdr As Variant) As Worksheet
+Private Function GetOrCreateSheet(ByVal nm As String, ByVal hdr As Variant) As Worksheet
     Dim ws As Worksheet
     On Error Resume Next: Set ws = ThisWorkbook.Worksheets(nm): On Error GoTo 0
     If ws Is Nothing Then
@@ -539,7 +539,7 @@ Private Function GetOrCreateSheet(nm As String, hdr As Variant) As Worksheet
 End Function
 
 ' Column of a field on a sheet by its header; adds the column (named newHeader) if missing and newHeader <> "".
-Private Function SheetCol(ws As Worksheet, field As String, newHeader As String) As Long
+Private Function SheetCol(ByVal ws As Worksheet, ByVal field As String, ByVal newHeader As String) As Long
     Dim lastC As Long: lastC = ws.Cells(1, ws.Columns.Count).End(xlToLeft).Column
     Dim c As Long, a As Variant
     For c = 1 To lastC
@@ -554,7 +554,7 @@ Private Function SheetCol(ws As Worksheet, field As String, newHeader As String)
     End If
 End Function
 
-Private Function CsvCol(hdr As Variant, field As String) As Long
+Private Function CsvCol(ByVal hdr As Variant, ByVal field As String) As Long
     Dim i As Long, a As Variant
     For i = LBound(hdr) To UBound(hdr)
         For Each a In Aliases(field)
@@ -563,14 +563,14 @@ Private Function CsvCol(hdr As Variant, field As String) As Long
     Next i
 End Function
 
-Private Function Fld(rec As Variant, col As Long) As String
+Private Function Fld(ByVal rec As Variant, ByVal col As Long) As String
     If col = 0 Then Exit Function
     If col - 1 + LBound(rec) > UBound(rec) Then Exit Function
     Fld = Trim(rec(col - 1 + LBound(rec)))
 End Function
 
 ' Writes a CSV record into a new sheet row, matching columns by header (exact name or field alias).
-Private Sub WriteRow(ws As Worksheet, r As Long, hdr As Variant, rec As Variant)
+Private Sub WriteRow(ByVal ws As Worksheet, ByVal r As Long, ByVal hdr As Variant, ByVal rec As Variant)
     Dim lastC As Long: lastC = ws.Cells(1, ws.Columns.Count).End(xlToLeft).Column
     Dim c As Long, i As Long, h As String, fields As Variant, f As Variant, done As Boolean
     fields = Array("id", "title", "price", "status", "url", "sold_date", "scanned")
@@ -598,7 +598,7 @@ Private Sub WriteRow(ws As Worksheet, r As Long, hdr As Variant, rec As Variant)
     Next c
 End Sub
 
-Private Sub PutCell(cell As Range, v As String, header As String)
+Private Sub PutCell(ByVal cell As Range, ByVal v As String, ByVal header As String)
     If v = "" Then Exit Sub
     ' Ids stay text so long eBay numbers are not rounded; prices and counts become numbers.
     If header Like "*id*" Or header Like "*number*" Or header = "sku" Then
@@ -610,14 +610,14 @@ Private Sub PutCell(cell As Range, v As String, header As String)
     End If
 End Sub
 
-Private Function LastUsedRow(ws As Worksheet) As Long
+Private Function LastUsedRow(ByVal ws As Worksheet) As Long
     Dim f As Range
     Set f = ws.Cells.Find("*", SearchOrder:=xlByRows, SearchDirection:=xlPrevious)
     If f Is Nothing Then LastUsedRow = 1 Else LastUsedRow = f.Row
 End Function
 
 ' ---- CSV reader (UTF-8, quoted fields, commas and line breaks inside quotes) ----
-Private Function ReadCsv(path As String) As Collection
+Private Function ReadCsv(ByVal path As String) As Collection
     Dim st As Object: Set st = CreateObject("ADODB.Stream")
     st.Type = 2: st.Charset = "utf-8": st.Open: st.LoadFromFile path
     Dim txt As String: txt = st.ReadText: st.Close
