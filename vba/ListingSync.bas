@@ -39,6 +39,7 @@ Private Function Aliases(field As String) As Variant
         Case "sold_date": Aliases = Array("sold_date", "sold date")
         Case "scanned": Aliases = Array("scraped_at", "date scanned")
         Case "platform": Aliases = Array("platform")
+        Case "crosscheck": Aliases = Array("cross-check")
     End Select
 End Function
 
@@ -258,30 +259,34 @@ End Function
 ' Similarity of two titles, 0..1: share of words in common (Dice), plus a boost when both
 ' carry the same stock code such as "(363)", and a penalty when both have codes that differ.
 Public Function TitleScore(a As String, b As String) As Double
-    Dim wa As Object, wb As Object: Set wa = WordSet(a): Set wb = WordSet(b)
+    TitleScore = PartsScore(WordSet(a), StockCode(a), SizeOf(a), ModelOf(a), _
+                            WordSet(b), StockCode(b), SizeOf(b), ModelOf(b))
+End Function
+
+' Same score from pre-computed parts (word set, stock code, size, style number), so big comparisons stay fast.
+Private Function PartsScore(wa As Object, ca As String, za As String, ma As String, _
+                            wb As Object, cb As String, zb As String, mb As String) As Double
     If wa.Count = 0 Or wb.Count = 0 Then Exit Function
     Dim k As Variant, common As Long
     For Each k In wa.Keys
         If wb.Exists(k) Then common = common + 1
     Next k
     Dim s As Double: s = 2 * common / (wa.Count + wb.Count)
-    Dim ca As String, cb As String: ca = StockCode(a): cb = StockCode(b)
+    ' Your stock codes such as (363): same code is a strong sign, different codes rule it out.
     If ca <> "" And cb <> "" Then
         If ca = cb Then s = s + 0.3 Else s = s - 0.4
     End If
     ' Same size helps a little; different sizes means a different item.
-    Dim za As String, zb As String: za = SizeOf(a): zb = SizeOf(b)
     If za <> "" And zb <> "" Then
         If za = zb Then s = s + 0.1 Else s = s - 0.4
     End If
     ' Style numbers such as 10801 or 27924: same number is a strong sign, different numbers rule it out.
-    Dim ma As String, mb As String: ma = ModelOf(a): mb = ModelOf(b)
     If ma <> "" And mb <> "" Then
         If ma = mb Then s = s + 0.3 Else s = s - 0.3
     End If
     If s > 1 Then s = 1
     If s < 0 Then s = 0
-    TitleScore = s
+    PartsScore = s
 End Function
 
 Private Function FirstMatch(t As String, pattern As String) As String
@@ -366,6 +371,157 @@ End Function
 Private Function ToNum(v As String) As Variant
     Dim s As String: s = Replace(Replace(Trim(v), "$", ""), ",", "")
     If s <> "" And IsNumeric(s) Then ToNum = Val(s) Else ToNum = v
+End Function
+
+' ====================================================================================================
+' CompareSheets - checks every unsold listing on every platform sheet against the other platform sheets.
+'   * Adds a "Cross-check" column to each platform sheet: "Missing on: eBay, Depop" (red),
+'     "Check: Poshmark" (yellow, only a possible match) or "On all" (green).
+'   * Builds a "Cross-check" sheet: one row per listing, one column per platform with a link to the
+'     matching listing (green = strong, yellow = possible) or "missing" (red). Filter it to find gaps.
+' Sold rows are skipped. Platforms whose sheet is missing or empty are left out.
+' ====================================================================================================
+Public Sub CompareSheets()
+    Dim plats As Variant: plats = PlatformList()
+    Dim data As Object: Set data = CreateObject("Scripting.Dictionary")   ' sheet name -> cached rows
+    Dim p As Variant, plNames As New Collection
+    Application.ScreenUpdating = False
+    On Error GoTo Failed
+    For Each p In plats
+        Dim cache As Variant: cache = LoadSheetCache(CStr(p(1)))
+        If Not IsEmpty(cache) Then data(CStr(p(1))) = cache: plNames.Add CStr(p(1))
+    Next p
+    If plNames.Count < 2 Then
+        Application.ScreenUpdating = True
+        MsgBox "Need at least two platform sheets with listings to compare.", vbExclamation: Exit Sub
+    End If
+
+    ' Output sheet (replaced on every run)
+    Dim out As Worksheet
+    Application.DisplayAlerts = False
+    On Error Resume Next: ThisWorkbook.Worksheets("Cross-check").Delete: On Error GoTo Failed
+    Application.DisplayAlerts = True
+    Set out = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
+    out.Name = "Cross-check"
+    out.Range("A1:E1").Value = Array("Platform", "Title", "Price", "Listing", "Missing on")
+    Dim j As Long, nm As Variant
+    j = 6
+    For Each nm In plNames: out.Cells(1, j).Value = nm: j = j + 1: Next nm
+    out.Rows(1).Font.Bold = True
+
+    Dim r As Long: r = 1
+    Dim total As Long, missingCount As Long, done As Long
+    Dim tmp As Variant
+    For Each nm In plNames: tmp = data(nm): total = total + UBound(tmp(0)): Next nm
+
+    For Each nm In plNames
+        Dim src As Variant: src = data(nm)
+        Dim ws As Worksheet: Set ws = ThisWorkbook.Worksheets(CStr(nm))
+        Dim flagCol As Long: flagCol = SheetCol(ws, "crosscheck", "Cross-check")
+        Dim i As Long
+        For i = 1 To UBound(src(0))
+            done = done + 1
+            If done Mod 25 = 0 Then Application.StatusBar = "Comparing listings: " & done & " of " & total & "..."
+            r = r + 1
+            out.Cells(r, 1).Value = nm: out.Cells(r, 2).Value = src(1)(i): out.Cells(r, 3).Value = src(6)(i)
+            If src(5)(i) <> "" Then out.Hyperlinks.Add out.Cells(r, 4), CStr(src(5)(i)), , , "Open"
+            Dim missing As String, unsure As String: missing = "": unsure = ""
+            j = 6
+            Dim other As Variant
+            For Each other In plNames
+                If other <> nm Then
+                    Dim tgt As Variant: tgt = data(other)
+                    Dim best As Double, bestI As Long, t As Long, sc As Double
+                    best = 0: bestI = 0
+                    For t = 1 To UBound(tgt(0))
+                        sc = PartsScore(src(2)(i), CStr(src(3)(i)), CStr(src(4)(i)), CStr(src(7)(i)), _
+                                        tgt(2)(t), CStr(tgt(3)(t)), CStr(tgt(4)(t)), CStr(tgt(7)(t)))
+                        If sc > best Then best = sc: bestI = t
+                    Next t
+                    With out.Cells(r, j)
+                        If best >= WEAK_MATCH Then
+                            If tgt(5)(bestI) <> "" Then
+                                out.Hyperlinks.Add out.Cells(r, j), CStr(tgt(5)(bestI)), , Left(CStr(tgt(1)(bestI)), 250), Format(best, "0%")
+                            Else
+                                .Value = Format(best, "0%") & " " & Left(CStr(tgt(1)(bestI)), 60)
+                            End If
+                            .Interior.Color = IIf(best >= STRONG_MATCH, RGB(198, 239, 206), RGB(255, 235, 156))
+                            If best < STRONG_MATCH Then unsure = unsure & IIf(unsure = "", "", ", ") & other
+                        Else
+                            .Value = "missing": .Interior.Color = RGB(255, 199, 206)
+                            missing = missing & IIf(missing = "", "", ", ") & other
+                        End If
+                    End With
+                Else
+                    out.Cells(r, j).Value = "-"
+                End If
+                j = j + 1
+            Next other
+            out.Cells(r, 5).Value = missing
+            If missing <> "" Then missingCount = missingCount + 1
+
+            ' Mark the row on its own sheet
+            With ws.Cells(src(0)(i), flagCol)
+                If missing <> "" Then
+                    .Value = "Missing on: " & missing: .Interior.Color = RGB(255, 199, 206)
+                ElseIf unsure <> "" Then
+                    .Value = "Check: " & unsure: .Interior.Color = RGB(255, 235, 156)
+                Else
+                    .Value = "On all": .Interior.Color = RGB(198, 239, 206)
+                End If
+            End With
+        Next i
+    Next nm
+
+    out.Columns("A:A").ColumnWidth = 10: out.Columns("B:B").ColumnWidth = 55
+    out.Columns("C:D").ColumnWidth = 9: out.Columns("E:E").ColumnWidth = 30
+    out.Range(out.Columns(6), out.Columns(5 + plNames.Count)).ColumnWidth = 12
+    out.Range("A1").CurrentRegion.AutoFilter
+    Application.StatusBar = False
+    Application.ScreenUpdating = True
+    out.Activate
+    MsgBox total & " unsold listings compared across " & plNames.Count & " sheets." & vbLf & _
+           missingCount & " are missing on at least one other platform (red)." & vbLf & _
+           "Yellow = possible match, check before acting.", vbInformation, "Cross-check"
+    Exit Sub
+Failed:
+    Application.StatusBar = False: Application.DisplayAlerts = True: Application.ScreenUpdating = True
+    MsgBox "Cross-check stopped: " & Err.Description, vbCritical, "Cross-check"
+End Sub
+
+' Reads a platform sheet's unsold rows once and pre-computes the matching parts.
+' Returns Array(rowNumbers, titles, wordSets, codes, sizes, urls, prices, models), each 1-based; Empty if none.
+Private Function LoadSheetCache(sheetName As String) As Variant
+    Dim ws As Worksheet
+    On Error Resume Next: Set ws = ThisWorkbook.Worksheets(sheetName): On Error GoTo 0
+    If ws Is Nothing Then Exit Function
+    Dim cT As Long, cS As Long, cU As Long, cP As Long
+    cT = SheetCol(ws, "title", ""): cS = SheetCol(ws, "status", ""): cU = SheetCol(ws, "url", ""): cP = SheetCol(ws, "price", "")
+    If cT = 0 Then Exit Function
+    Dim last As Long: last = LastUsedRow(ws)
+    If last < 2 Then Exit Function
+    Dim n As Long: n = last - 1
+    Dim rowsA() As Long, titles() As String, sets() As Object, codes() As String, sizes() As String
+    Dim urls() As String, prices() As Variant, models() As String
+    ReDim rowsA(1 To n): ReDim titles(1 To n): ReDim sets(1 To n): ReDim codes(1 To n): ReDim sizes(1 To n)
+    ReDim urls(1 To n): ReDim prices(1 To n): ReDim models(1 To n)
+    Dim r As Long, k As Long, t As String, st As String
+    For r = 2 To last
+        t = Trim(CStr(ws.Cells(r, cT).Value))
+        st = "": If cS > 0 Then st = LCase(CStr(ws.Cells(r, cS).Value))
+        If t <> "" And Not st Like "*sold*" Then
+            k = k + 1
+            rowsA(k) = r: titles(k) = t: Set sets(k) = WordSet(t)
+            codes(k) = StockCode(t): sizes(k) = SizeOf(t): models(k) = ModelOf(t)
+            If cU > 0 Then urls(k) = CStr(ws.Cells(r, cU).Value)
+            If cP > 0 Then prices(k) = ws.Cells(r, cP).Value
+        End If
+    Next r
+    If k = 0 Then Exit Function
+    ReDim Preserve rowsA(1 To k): ReDim Preserve titles(1 To k): ReDim Preserve sets(1 To k)
+    ReDim Preserve codes(1 To k): ReDim Preserve sizes(1 To k): ReDim Preserve urls(1 To k)
+    ReDim Preserve prices(1 To k): ReDim Preserve models(1 To k)
+    LoadSheetCache = Array(rowsA, titles, sets, codes, sizes, urls, prices, models)
 End Function
 
 ' ---- Sheet helpers ----
